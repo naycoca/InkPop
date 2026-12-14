@@ -46,8 +46,6 @@
 #include "Ui.h"
 #include "generated/kSleepScreen.h"
 #include "generated/kSplashScreen.h"
-
-#include <SDCardManager.h>
 #include <Update.h>
 #include <esp_ota_ops.h>
 
@@ -735,8 +733,6 @@ void showHome(bool full = false) {
   ui.present(full);
 }
 
-  namespace {
-
 bool flashBinFromSd(const char* path) {
   FsFile file = SdMan.open(path);
   if (!file || file.isDir()) {
@@ -777,7 +773,7 @@ bool flashBinFromSd(const char* path) {
   return Update.isFinished();
 }
 
-bool bootOtherOtaSlot{
+bool bootOtherOtaSlot() {
   const esp_partition_t* running = esp_ota_get_running_partition();
   const esp_partition_t* next = esp_ota_get_next_update_partition(running);
   if (next == nullptr) {
@@ -790,8 +786,6 @@ bool bootOtherOtaSlot{
   return false;
 }
 
-}  // namespace
-
 // Books are read upright or sideways (Text tab); everything else is upright.
 void applyOrientation(bool landscape) {
   if (ui.landscape() == landscape) return;
@@ -799,8 +793,14 @@ void applyOrientation(bool landscape) {
   inkpop::EpubReader::setPageSize(ui.width(), ui.height());
 }
 
-
 void openBook(const Book& b) {
+  if (b.format == BookFormat::Bin) {
+    if (flashBinFromSd(b.path.c_str())) {
+      ESP.restart();
+    }
+    return;
+  }
+
   // TXT books are read by the same engine as EPUBs (one chapter, no cover),
   // so they have the same settings, menu, bookmarks, highlights and search.
   const bool isEpub = b.format == BookFormat::Epub;
@@ -812,11 +812,8 @@ void openBook(const Book& b) {
     // Characters are close to bytes for most text, so it lands near there.
     saved.b = saved.a;
     saved.a = 0;
-  } else if (b.format == BookFormat::Bin) {
-  if (flashBinFromSd(book.path.c_str())) {
-    ESP.restart();
   }
-}
+
   inkpop::CrossInkPosition old;
   // InkPop's own position only counts if you've actually started reading here;
   // a position still on the cover or the opening page lets CrossInk's win.
