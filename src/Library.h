@@ -9,7 +9,7 @@
 
 namespace inkpop {
 
-enum class BookFormat : uint8_t { Txt, Epub };
+enum class BookFormat : uint8_t { Txt, Epub, Bin };
 
 // Text kept in the library's shared text blocks (see Library::pool_): a
 // pointer instead of a String per book, because the X3 has so little memory
