@@ -735,12 +735,70 @@ void showHome(bool full = false) {
   ui.present(full);
 }
 
+  namespace {
+
+bool flashBinFromSd(const char* path) {
+  FsFile file = SdMan.open(path);
+  if (!file || file.isDir()) {
+    return false;
+  }
+
+  const size_t totalSize = file.fileSize();
+  if (totalSize == 0 || !Update.begin(totalSize, U_FLASH)) {
+    file.close();
+    return false;
+  }
+
+  uint8_t buf[4096];
+  size_t written = 0;
+
+  while (file.available()) {
+    const int nRead = file.read(buf, sizeof(buf));
+    if (nRead <= 0) {
+      break;
+    }
+
+    const size_t nWritten = Update.write(buf, static_cast<size_t>(nRead));
+    if (nWritten != static_cast<size_t>(nRead)) {
+      Update.abort();
+      file.close();
+      return false;
+    }
+    written += nWritten;
+  }
+
+  file.close();
+
+  if (written != totalSize || !Update.end(true)) {
+    Update.abort();
+    return false;
+  }
+
+  return Update.isFinished();
+}
+
+bool bootOtherOtaSlot{
+  const esp_partition_t* running = esp_ota_get_running_partition();
+  const esp_partition_t* next = esp_ota_get_next_update_partition(running);
+  if (next == nullptr) {
+    return false;
+  }
+  if (esp_ota_set_boot_partition(next) == ESP_OK) {
+    ESP.restart();
+    return true;
+  }
+  return false;
+}
+
+}  // namespace
+
 // Books are read upright or sideways (Text tab); everything else is upright.
 void applyOrientation(bool landscape) {
   if (ui.landscape() == landscape) return;
   ui.setLandscape(landscape);
   inkpop::EpubReader::setPageSize(ui.width(), ui.height());
 }
+
 
 void openBook(const Book& b) {
   // TXT books are read by the same engine as EPUBs (one chapter, no cover),
@@ -754,7 +812,7 @@ void openBook(const Book& b) {
     // Characters are close to bytes for most text, so it lands near there.
     saved.b = saved.a;
     saved.a = 0;
-  } else if (book.format == BookFormat::Bin) {
+  } else if (b.format == BookFormat::Bin) {
   if (flashBinFromSd(book.path.c_str())) {
     ESP.restart();
   }
@@ -2709,62 +2767,5 @@ void loop() {
     epub.backgroundWork();
   }
   delay(10);
-
-  namespace {
-
-bool flashBinFromSd(const char* path) {
-  FsFile file = SdMan.open(path);
-  if (!file || file.isDir()) {
-    return false;
-  }
-
-  const size_t totalSize = file.fileSize();
-  if (totalSize == 0 || !Update.begin(totalSize, U_FLASH)) {
-    file.close();
-    return false;
-  }
-
-  uint8_t buf[4096];
-  size_t written = 0;
-
-  while (file.available()) {
-    const int nRead = file.read(buf, sizeof(buf));
-    if (nRead <= 0) {
-      break;
-    }
-
-    const size_t nWritten = Update.write(buf, static_cast<size_t>(nRead));
-    if (nWritten != static_cast<size_t>(nRead)) {
-      Update.abort();
-      file.close();
-      return false;
-    }
-    written += nWritten;
-  }
-
-  file.close();
-
-  if (written != totalSize || !Update.end(true)) {
-    Update.abort();
-    return false;
-  }
-
-  return Update.isFinished();
-}
-
-bool bootOtherOtaSlot() {
-  const esp_partition_t* running = esp_ota_get_running_partition();
-  const esp_partition_t* next = esp_ota_get_next_update_partition(running);
-  if (next == nullptr) {
-    return false;
-  }
-  if (esp_ota_set_boot_partition(next) == ESP_OK) {
-    ESP.restart();
-    return true;
-  }
-  return false;
-}
-
-}  // namespace
 
 }
